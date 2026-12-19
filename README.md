@@ -126,7 +126,7 @@ endpoint-hunter2 -js app.js --out-prefix out    # out.txt + out.jsonl + out.curl
 | `--curl` | Curl command output |
 | `--body-format` | `json` \| `form` \| `both` (default `json`) |
 | `--fuzz` | Replace `{param}` with `FUZZ` |
-| `--out-prefix` | Write `<p>.txt` (unique absolute URLs) + `<p>.jsonl` (one record per url+method: `url, method, params[], body_params[], interest, source "file:line:col"`, plus `"kind":"sourcemap"` on sourcemap records) + `<p>.curl.sh` |
+| `--out-prefix` | Write `<p>.txt` (unique absolute URLs) + `<p>.jsonl` (one record per url+method: `url, method, params[], body_params[], interest, source "file:line:col"`, plus `"kind":"sourcemap"` on sourcemap records and `map_source` on endpoints from inline source maps) + `<p>.curl.sh` |
 | `-o, -output` | Write output to a file (always written, even when empty). Default/`--urls-only` mode: one absolute URL per line; `--json`/`--curl`: that format |
 | `-version` | Print version |
 | `-silent` | No banner/progress |
@@ -155,6 +155,8 @@ An external `//# sourceMappingURL=app.js.map` (also `//@`, CSS `/*# … */`) is 
 | `<p>.txt`, `-o`, `--urls-only`, `--curl`, `<p>.curl.sh` | **not listed** (these lists are fed to fetchers, e.g. `httpx -l`) | listed |
 
 Normal endpoint records have no `kind` field. `-k` known-URL and scope filters apply to sourcemap records as usual. Only `sourceMappingURL` inside a `//#` / `//@` / `/*#` / `/*@` comment counts; `data:` URIs are not recorded as URLs.
+
+**Inline maps** — `//# sourceMappingURL=data:application/json;base64,…` (any charset parameter, e.g. `;charset=utf-8;` / `;charset:utf-8;`) is decoded from the body already in hand (no request) and every `sourcesContent` entry is run through the same extractor, with the same scope/asset/external options. Endpoints found there are normal endpoint records (in every output) with `source` = position of the `data:` URI in the body and an extra `"map_source":"<sources[i]>:<line>:<col>"` (table: `[map …]`). An endpoint also present in the bundle keeps the bundle record. Decoding is capped at 8 MiB of JSON per record (larger payloads are skipped without decoding), and maps inside `sourcesContent` are not decoded again. `fetch("data:…")` is still never an endpoint.
 
 ## Notes
 

@@ -425,10 +425,14 @@ func printEndpoint(cfg *Config, ep Endpoint) string {
 	}
 	src := ""
 	if !cfg.NoSource {
+		s := ep.Source
+		if ep.MapSource != "" {
+			s += " [map " + ep.MapSource + "]"
+		}
 		if cfg.NoColor {
-			src = fmt.Sprintf("  ← %s", ep.Source)
+			src = fmt.Sprintf("  ← %s", s)
 		} else {
-			src = fmt.Sprintf("  %s← %s%s", cDim, ep.Source, cReset)
+			src = fmt.Sprintf("  %s← %s%s", cDim, s, cReset)
 		}
 	}
 	return fmt.Sprintf("[%s] %s %s%s%s", colorInterest(cfg, ep.Interest), colorMethod(cfg, ep.Method), epURL, params, src)
@@ -542,12 +546,15 @@ type Result struct {
 	// Jenis record selain endpoint (omitempty): "sourcemap" = URL dari
 	// sourceMappingURL, di-resolve thd URL file JS, tidak di-fetch.
 	Kind string `json:"kind,omitempty"`
+	// Endpoint dari sourcesContent source map inline (omitempty): file asal
+	// "<sources[i]>:<line>:<col>"; source/line/col = posisi data: URI di body.
+	MapSource string `json:"map_source,omitempty"`
 }
 
 // toResult: record output (--json / <p>.jsonl) untuk satu endpoint.
 func toResult(ep Endpoint, u string, body []string) Result {
 	return Result{URL: u, Method: ep.Method, Params: ep.Params, Body: body, Interest: ep.Interest,
-		Source: ep.Source, SourceURL: ep.SourceURL, Line: ep.Line, Col: ep.Col, Kind: ep.Kind}
+		Source: ep.Source, SourceURL: ep.SourceURL, Line: ep.Line, Col: ep.Col, Kind: ep.Kind, MapSource: ep.MapSource}
 }
 
 // ─── Worker ───────────────────────────────────────────────────────────────────

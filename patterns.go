@@ -242,7 +242,7 @@ var extractionPatterns = []ExtractionPattern{
 	},
 	{
 		// aktif tanpa --include-assets (EPKind sourcemap: dicatat, tidak di-fetch);
-		// data: URI ditolak resolve()
+		// data: URI ditolak resolve() — map inline di-decode sourcemap.go
 		Name: "sourcemap", Src: `sourceMappingURL\s*=\s*([^\s'"*]+)`,
 		Anchors: []string{"sourceMappingURL"}, Pre: sourceMapPre, EPKind: kindSourceMap,
 		URLGroup: 1, DefaultMethod: "GET", Kind: kModule,

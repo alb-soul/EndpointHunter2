@@ -41,6 +41,7 @@ type Endpoint struct {
 	Col       int
 	Interest  string
 	Kind      string // "" = endpoint; kindSourceMap = URL sourceMappingURL (tidak di-fetch)
+	MapSource string // dari source map inline: "<sources[i]>:<line>:<col>" (jsonl "map_source")
 
 	MethodExplicit bool     // method berasal dari kode (bukan default GET)
 	QueryParams    []string // kunci yang pasti query (axios params:, $.get GET)
@@ -878,6 +879,8 @@ type ExtractOptions struct {
 	IncludeAssets   bool
 	IncludeExternal bool
 	InScope         func(host string) bool // nil = tanpa scope (hanya utk pemilihan base)
+
+	nested bool // ekstraksi sourcesContent map inline: map tidak di-decode ulang
 }
 
 type ExtractResult struct {
@@ -980,6 +983,9 @@ func Extract(content string, o ExtractOptions) ExtractResult {
 		if (pat.HTMLOnly && x.ck != ckHTML) || (pat.AssetOnly && !o.IncludeAssets) || (pat.YAMLOnly && !yaml) {
 			continue
 		}
+		if o.nested && pat.EPKind == kindSourceMap {
+			continue // sourceMappingURL di file asal (node_modules) bukan milik bundle ini
+		}
 		for _, loc := range pat.findAll(x.c, x.lowerC) {
 			s, e := loc[pat.URLGroup*2], loc[pat.URLGroup*2+1]
 			if s < 0 || e < 0 || claimed[s] {
@@ -1019,10 +1025,14 @@ func Extract(content string, o ExtractOptions) ExtractResult {
 	if x.ck == ckHTML {
 		x.extractForms()
 	}
+	subSkipped := 0
+	if !o.nested {
+		subSkipped = x.extractInlineMaps() // sourcemap.go: data: URI di body, tanpa fetch
+	}
 
 	res.Endpoints = mergeEndpoints(sortByPos(x.eps))
 	res.Base = x.effBase
-	res.SkippedExternal = len(x.skippedExt)
+	res.SkippedExternal = len(x.skippedExt) + subSkipped
 	return res
 }
 
