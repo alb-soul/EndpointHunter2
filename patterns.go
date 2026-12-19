@@ -51,6 +51,7 @@ type ExtractionPattern struct {
 	HTMLOnly      bool
 	AssetOnly     bool // hanya dgn --include-assets
 	YAMLOnly      bool
+	SpecKey       bool // kunci path spec OpenAPI/Swagger: method dari path item (spec.go)
 	Validate      func(string) bool
 
 	full *regexp.Regexp // scan penuh (pola tanpa anchor)
@@ -215,11 +216,11 @@ var extractionPatterns = []ExtractionPattern{
 	},
 	{
 		Name: "json-path-key", Src: `"(\/[^"\s\\]{1,120})"\s*:`,
-		Anchors:  []string{`"/`},
+		Anchors: []string{`"/`}, SpecKey: true,
 		URLGroup: 1, DefaultMethod: "GET", Kind: kLiteral, Validate: validGenericPathEP,
 	},
 	{
-		Name: "yaml-path-key", Src: `(?m)^[ \t]*(\/[^:\s]{1,120})\s*:`, YAMLOnly: true,
+		Name: "yaml-path-key", Src: `(?m)^[ \t]*(\/[^:\s]{1,120})\s*:`, YAMLOnly: true, SpecKey: true,
 		URLGroup: 1, DefaultMethod: "GET", Kind: kLiteral, Validate: validGenericPathEP,
 	},
 	{

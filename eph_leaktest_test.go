@@ -76,4 +76,28 @@ func TestLeaktestEPOpenAPI(t *testing.T) {
 			t.Errorf("missing spec endpoint %s", u)
 		}
 	}
+	// method diambil dari kunci path item (eksplisit), bukan default GET
+	for u, want := range map[string]string{
+		"https://h.test/ep/spec/pets":         "GET",
+		"https://h.test/ep/spec/orders/{oid}": "POST",
+	} {
+		got := methodsFor(eps, u)
+		if len(got) != 1 || got[0] != want {
+			t.Errorf("%s: methods=%v want [%s]", u, got, want)
+		}
+		if e := m[u]; !e.MethodExplicit {
+			t.Errorf("%s: method %s not explicit (default GET?)", u, e.Method)
+		}
+	}
+}
+
+// methodsFor: method semua record untuk satu URL (urutan keluaran).
+func methodsFor(eps []Endpoint, u string) []string {
+	var out []string
+	for _, e := range eps {
+		if e.AbsURL == u {
+			out = append(out, e.Method)
+		}
+	}
+	return out
 }

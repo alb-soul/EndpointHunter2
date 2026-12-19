@@ -969,6 +969,11 @@ func Extract(content string, o ExtractOptions) ExtractResult {
 	yaml := isYAML(o.ContentType, o.PageURL)
 
 	claimed := map[int]bool{}
+	if spec, yamlDoc := detectAPISpec(x.c); spec {
+		// spec YAML tanpa ekstensi/.yaml content-type (mis. /openapi) tetap YAML
+		yaml = yaml || yamlDoc
+		x.extractSpecPaths(claimed, yaml)
+	}
 	for pi := range extractionPatterns {
 		pat := &extractionPatterns[pi]
 		if (pat.HTMLOnly && x.ck != ckHTML) || (pat.AssetOnly && !o.IncludeAssets) || (pat.YAMLOnly && !yaml) {
