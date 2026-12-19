@@ -119,14 +119,14 @@ endpoint-hunter2 -js app.js --out-prefix out    # out.txt + out.jsonl + out.curl
 | `-H, -header` | Extra HTTP header `"Name: value"` (repeatable). Sent on every request incl. redirect hops; several `Cookie:` are merged; `Host:` sets the request host; malformed values are reported on stderr |
 | `--timeout` | Request timeout seconds (default 7) |
 | `-ua` | Custom User-Agent (explicit `-ua` wins over FlareSolverr's UA; `-H "User-Agent: x"` wins over both) |
-| `--include-assets` | Include static asset URLs (JS/CSS/images) plus dynamic `import()` chunks and `sourceMappingURL` |
+| `--include-assets` | Include static asset URLs (JS/CSS/images) plus dynamic `import()` chunks, and list `sourceMappingURL` URLs in the URL outputs too (see *Sourcemaps* below) |
 | `--include-external` | On by default (redundan; tetap diterima). `--include-external=false` = perilaku strict lama |
 | `--urls-only` | Plain URLs, one per line |
 | `--json` | JSON output |
 | `--curl` | Curl command output |
 | `--body-format` | `json` \| `form` \| `both` (default `json`) |
 | `--fuzz` | Replace `{param}` with `FUZZ` |
-| `--out-prefix` | Write `<p>.txt` (unique absolute URLs) + `<p>.jsonl` (one record per url+method: `url, method, params[], body_params[], interest, source "file:line:col"`) + `<p>.curl.sh` |
+| `--out-prefix` | Write `<p>.txt` (unique absolute URLs) + `<p>.jsonl` (one record per url+method: `url, method, params[], body_params[], interest, source "file:line:col"`, plus `"kind":"sourcemap"` on sourcemap records) + `<p>.curl.sh` |
 | `-o, -output` | Write output to a file (always written, even when empty). Default/`--urls-only` mode: one absolute URL per line; `--json`/`--curl`: that format |
 | `-version` | Print version |
 | `-silent` | No banner/progress |
@@ -143,6 +143,18 @@ endpoint-hunter2 -js app.js --out-prefix out    # out.txt + out.jsonl + out.curl
 6. **Output** — merged deterministically (input order); one record per explicit method; ranked by interest (token-based: `devices` ≠ `dev`).
 
 Exit codes: `0` success (also when nothing is found), `1` input/output error, `130` interrupted (partial results are still written).
+
+### Sourcemaps
+
+An external `//# sourceMappingURL=app.js.map` (also `//@`, CSS `/*# … */`) is resolved against the JS file's URL and **always recorded**, with or without `--include-assets`, but **never fetched**:
+
+| Output | Default | `--include-assets` |
+| --- | --- | --- |
+| `--json`, `<p>.jsonl` | record with `"kind":"sourcemap"` (method `GET`) | same |
+| table (stdout) | line tagged `[sourcemap]` | same |
+| `<p>.txt`, `-o`, `--urls-only`, `--curl`, `<p>.curl.sh` | **not listed** (these lists are fed to fetchers, e.g. `httpx -l`) | listed |
+
+Normal endpoint records have no `kind` field. `-k` known-URL and scope filters apply to sourcemap records as usual. Only `sourceMappingURL` inside a `//#` / `//@` / `/*#` / `/*@` comment counts; `data:` URIs are not recorded as URLs.
 
 ## Notes
 

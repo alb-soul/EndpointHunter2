@@ -29,6 +29,11 @@ const (
 	kModule                  // import()/sourcemap -> relatif ke file (aset)
 )
 
+// kindSourceMap: Endpoint.Kind / field jsonl "kind" untuk URL sourceMappingURL
+// eksternal — dicatat tanpa --include-assets, TIDAK di-fetch, dan hanya masuk
+// daftar URL (.txt/-o/--urls-only/curl) bila --include-assets.
+const kindSourceMap = "sourcemap"
+
 type ExtractionPattern struct {
 	Name    string
 	Src     string         // regex (tanpa ^); match HARUS dimulai di posisi start
@@ -51,7 +56,8 @@ type ExtractionPattern struct {
 	HTMLOnly      bool
 	AssetOnly     bool // hanya dgn --include-assets
 	YAMLOnly      bool
-	SpecKey       bool // kunci path spec OpenAPI/Swagger: method dari path item (spec.go)
+	SpecKey       bool   // kunci path spec OpenAPI/Swagger: method dari path item (spec.go)
+	EPKind        string // Endpoint.Kind hasil pola ini ("" = endpoint biasa)
 	Validate      func(string) bool
 
 	full *regexp.Regexp // scan penuh (pola tanpa anchor)
@@ -235,10 +241,24 @@ var extractionPatterns = []ExtractionPattern{
 		URLGroup: 1, DefaultMethod: "GET", Kind: kModule,
 	},
 	{
+		// aktif tanpa --include-assets (EPKind sourcemap: dicatat, tidak di-fetch);
+		// data: URI ditolak resolve()
 		Name: "sourcemap", Src: `sourceMappingURL\s*=\s*([^\s'"*]+)`,
-		Anchors: []string{"sourceMappingURL"}, AssetOnly: true,
+		Anchors: []string{"sourceMappingURL"}, Pre: sourceMapPre, EPKind: kindSourceMap,
 		URLGroup: 1, DefaultMethod: "GET", Kind: kModule,
 	},
+}
+
+// sourceMapPre: wajib penanda komentar `//#` `//@` `/*#` `/*@` sebelum
+// sourceMappingURL (spasi/tab boleh). Dulu pola hanya jalan dgn
+// --include-assets; kini default, jadi kode library source-map
+// (o.sourceMappingURL=, regex /sourceMappingURL=(..)/) tidak boleh ikut.
+func sourceMapPre(c string, st int) bool {
+	i := st - 1
+	for i >= 0 && (c[i] == ' ' || c[i] == '\t') {
+		i--
+	}
+	return i >= 2 && (c[i] == '#' || c[i] == '@') && (c[i-1] == '/' || c[i-1] == '*') && c[i-2] == '/'
 }
 
 func init() {

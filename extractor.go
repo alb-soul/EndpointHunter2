@@ -40,6 +40,7 @@ type Endpoint struct {
 	Line      int
 	Col       int
 	Interest  string
+	Kind      string // "" = endpoint; kindSourceMap = URL sourceMappingURL (tidak di-fetch)
 
 	MethodExplicit bool     // method berasal dari kode (bukan default GET)
 	QueryParams    []string // kunci yang pasti query (axios params:, $.get GET)
@@ -1155,8 +1156,9 @@ func (x *extractor) emit(pat *ExtractionPattern, kind patKind, args argStyle, va
 			return false
 		}
 	}
-	if !x.o.IncludeAssets {
+	if !x.o.IncludeAssets && pat.EPKind != kindSourceMap {
 		// PageRel: host-nya bisa diganti (CDN -> origin app) -> cek host di akhir.
+		// URL sourcemap (.map) dicatat walau aset; output daftar URL memfilternya.
 		if isStaticExt(abs) || (!pageRel && isStaticHost(extractHost(abs))) {
 			return false
 		}
@@ -1225,6 +1227,7 @@ func (x *extractor) emit(pat *ExtractionPattern, kind patKind, args argStyle, va
 		Line:           line,
 		Col:            col,
 		Interest:       scoreInterest(abs),
+		Kind:           pat.EPKind,
 		MethodExplicit: explicit,
 		QueryParams:    dedupStrings(query),
 		BodyKeys:       dedupStrings(body),
@@ -1257,6 +1260,9 @@ func mergeParams(dst *Endpoint, src Endpoint) {
 	dst.Params = dedupStrings(append(dst.Params, src.Params...))
 	dst.QueryParams = dedupStrings(append(dst.QueryParams, src.QueryParams...))
 	dst.BodyKeys = dedupStrings(append(dst.BodyKeys, src.BodyKeys...))
+	if dst.Kind == "" {
+		dst.Kind = src.Kind // URL yg sama juga dirujuk sourceMappingURL -> tetap sourcemap
+	}
 }
 
 // mergeEndpoints: gabung per URL (urutan masukan dipertahankan = deterministik).

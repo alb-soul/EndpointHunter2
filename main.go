@@ -420,6 +420,9 @@ func printEndpoint(cfg *Config, ep Endpoint) string {
 	if !cfg.NoColor {
 		epURL = cWhite + epURL + cReset
 	}
+	if ep.Kind != "" {
+		epURL += "  [" + ep.Kind + "]" // sourcemap: dicatat, tidak di-fetch
+	}
 	src := ""
 	if !cfg.NoSource {
 		if cfg.NoColor {
@@ -429,6 +432,14 @@ func printEndpoint(cfg *Config, ep Endpoint) string {
 		}
 	}
 	return fmt.Sprintf("[%s] %s %s%s%s", colorInterest(cfg, ep.Interest), colorMethod(cfg, ep.Method), epURL, params, src)
+}
+
+// urlListed: masuk output daftar URL (.txt, -o, --urls-only, curl)? URL
+// sourcemap hanya dgn --include-assets: daftar itu di-fetch pipeline (mis.
+// reconin3: httpx -l all-new-endpoints.txt), sourcemap tidak boleh ikut
+// ter-fetch otomatis. Tetap tercatat di --json / <p>.jsonl ("kind").
+func urlListed(cfg *Config, ep Endpoint) bool {
+	return ep.Kind != kindSourceMap || cfg.IncludeAssets
 }
 
 // ─── Known URL Filter ─────────────────────────────────────────────────────────
@@ -528,12 +539,15 @@ type Result struct {
 	SourceURL string `json:"source_url,omitempty"`
 	Line      int    `json:"line,omitempty"`
 	Col       int    `json:"col,omitempty"`
+	// Jenis record selain endpoint (omitempty): "sourcemap" = URL dari
+	// sourceMappingURL, di-resolve thd URL file JS, tidak di-fetch.
+	Kind string `json:"kind,omitempty"`
 }
 
 // toResult: record output (--json / <p>.jsonl) untuk satu endpoint.
 func toResult(ep Endpoint, u string, body []string) Result {
 	return Result{URL: u, Method: ep.Method, Params: ep.Params, Body: body, Interest: ep.Interest,
-		Source: ep.Source, SourceURL: ep.SourceURL, Line: ep.Line, Col: ep.Col}
+		Source: ep.Source, SourceURL: ep.SourceURL, Line: ep.Line, Col: ep.Col, Kind: ep.Kind}
 }
 
 // ─── Worker ───────────────────────────────────────────────────────────────────
@@ -646,7 +660,7 @@ func keepEndpoint(cfg *Config, ep Endpoint, known *KnownSet, srcURL string) bool
 	if ep.AbsURL == "" || ep.AbsURL == srcURL || ep.AbsURL == ep.PageURL {
 		return false
 	}
-	if !cfg.IncludeAssets && strings.Contains(ep.AbsURL, "://") && isStaticAsset(ep.AbsURL) {
+	if !cfg.IncludeAssets && ep.Kind != kindSourceMap && strings.Contains(ep.AbsURL, "://") && isStaticAsset(ep.AbsURL) {
 		return false
 	}
 	scopeSrc := ""
@@ -904,7 +918,7 @@ func run() int {
 	flag.BoolVar(&cfg.Fuzz, "fuzz", false, "Replace {param} placeholders with FUZZ in output")
 	flag.BoolVar(&cfg.Curl, "curl", false, "Output ready-to-run curl commands")
 	flag.StringVar(&cfg.BodyFormat, "body-format", "json", "Body format for non-GET curl: json|form|both")
-	flag.BoolVar(&cfg.IncludeAssets, "include-assets", false, "Include static asset URLs (JS/CSS/images, dynamic import() chunks, sourcemaps)")
+	flag.BoolVar(&cfg.IncludeAssets, "include-assets", false, "Include static asset URLs (JS/CSS/images, dynamic import() chunks) and list sourcemap URLs in URL outputs (.txt/-o/--urls-only/curl); sourcemaps are always recorded in --json/.jsonl as kind=sourcemap")
 	flag.BoolVar(&cfg.IncludeExternal, "include-external", true, "Include URLs from external domains (default true; narrow with --scope/-bs)")
 	flag.Var(&headers, "H", "Extra HTTP header \"Name: value\" (repeatable; sent on every request)")
 	flag.Var(&headers, "header", "Extra HTTP header")
@@ -1243,6 +1257,9 @@ func run() int {
 		seen := map[string]bool{}
 		var out []string
 		for _, ep := range allFound {
+			if !urlListed(cfg, ep) {
+				continue
+			}
 			u := outURL(ep)
 			if !seen[u] {
 				seen[u] = true
@@ -1270,6 +1287,9 @@ func run() int {
 		}
 	case cfg.Curl:
 		for _, ep := range allFound {
+			if !urlListed(cfg, ep) {
+				continue
+			}
 			for _, cl := range buildCurl(ep, cfg.BodyFormat) {
 				fmt.Println(cl)
 				fileLines = append(fileLines, cl)
@@ -1307,6 +1327,17 @@ func run() int {
 		}
 	}
 
+	if !cfg.IncludeAssets {
+		nmap := 0
+		for _, ep := range allFound {
+			if ep.Kind == kindSourceMap {
+				nmap++
+			}
+		}
+		if nmap > 0 {
+			logInfo(cfg, "%s[i]%s %d sourcemap URL(s) recorded as kind=sourcemap (--json/.jsonl only; not fetched, not in URL lists -- add --include-assets to list them)", cDim, cReset, nmap)
+		}
+	}
 	logInfo(cfg, "\n%s[*]%s Done. %d new endpoint(s) discovered.", cCyan, cReset, len(allFound))
 	if inErr != nil {
 		rc = 1
@@ -1482,12 +1513,15 @@ func writeMultiStream(cfg *Config, eps []Endpoint) error {
 		if cfg.Fuzz {
 			u = e.URL
 		}
+		b, _ := json.Marshal(toResult(ep, u, e.Body))
+		jsonls = append(jsonls, string(b))
+		if !urlListed(cfg, ep) {
+			continue // sourcemap: hanya di .jsonl (kind), bukan .txt/.curl.sh
+		}
 		if !seen[u] {
 			seen[u] = true
 			urls = append(urls, u)
 		}
-		b, _ := json.Marshal(toResult(ep, u, e.Body))
-		jsonls = append(jsonls, string(b))
 		curls = append(curls, buildCurl(ep, cfg.BodyFormat)...)
 	}
 	var errs []error
